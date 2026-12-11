@@ -22,6 +22,7 @@ def new_game(first):
     st.session_state.stone = first
     st.session_state.result = ''
     st.session_state.msg = ''
+    st.session_state.history = []
     st.session_state.page = 'play'
 
 
@@ -47,9 +48,15 @@ if st.session_state.page == 'start':
 else:
     board = st.session_state.board
     done = st.session_state.result != ''
+    history = st.session_state.history
+    last = history[-1] if history else None
 
     if not done:
         st.write(f'**{MARK[st.session_state.stone]} {st.session_state.stone} 차례**입니다.')
+
+    if last:
+        lr, lc = last
+        st.caption(f'마지막 수 : {board[lr][lc]} ({lr}, {lc}) · 총 {len(history)}수')
 
     if st.session_state.msg:
         st.warning(st.session_state.msg)
@@ -57,14 +64,17 @@ else:
     for r in range(SIZE):
         cols = st.columns(SIZE, gap='small')
         for c in range(SIZE):
+            is_last = (r, c) == last
             clicked = cols[c].button(
                 MARK[board[r][c]],
                 key=f'{r}-{c}',
+                type='primary' if is_last else 'secondary',
                 use_container_width=True,
             )
             if clicked and not done and board[r][c] == EMPTY:
                 stone = st.session_state.stone
                 board[r][c] = stone
+                history.append((r, c))
                 st.session_state.msg = ''
 
                 if is_win(board, r, c):
@@ -72,6 +82,7 @@ else:
                     st.session_state.wins[stone] += 1
                 elif is_double_three(board, r, c):
                     board[r][c] = EMPTY
+                    history.pop()
                     st.session_state.msg = '3-3 금지 자리입니다. 다른 곳에 두세요.'
                 elif is_full(board):
                     st.session_state.result = '무승부'
