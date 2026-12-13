@@ -25,6 +25,14 @@ def new_game(first):
     st.session_state.history = []
     st.session_state.page = 'play'
 
+def is_forbidden(board, stone, r, c):
+    if stone != BLACK or not can_place(board, r, c):
+        return False
+    board[r][c] = BLACK
+    forbidden = is_double_three(board, r, c)
+    board[r][c] = EMPTY
+    return forbidden
+
 
 def go_start():
     st.session_state.page = 'start'
@@ -74,29 +82,30 @@ else:
         cols = st.columns(SIZE, gap='small')
         for c in range(SIZE):
             is_last = (r, c) == last
+            banned = (not done) and board[r][c] == EMPTY and is_forbidden(board, st.session_state.stone, r, c)
+            label = 'X' if banned else MARK[board[r][c]]
             clicked = cols[c].button(
-                MARK[board[r][c]],
+                label,
                 key=f'{r}-{c}',
                 type='primary' if is_last else 'secondary',
                 use_container_width=True,
             )
             if clicked and not done and board[r][c] == EMPTY:
-                stone = st.session_state.stone
-                board[r][c] = stone
-                history.append((r, c))
-                st.session_state.msg = ''
-
-                if is_win(board, r, c):
-                    st.session_state.result = stone
-                    st.session_state.wins[stone] += 1
-                elif stone == BLACK and is_double_three(board, r, c):
-                    board[r][c] = EMPTY
-                    history.pop()
-                    st.session_state.msg = '흑은 3-3 금지 자리입니다. 다른 곳에 두세요.'
-                elif is_full(board):
-                    st.session_state.result = '무승부'
+                if banned:
+                    st.session_state.msg = '흑은 3-3 금지 자리(X)입니다. 다른 곳에 두세요.'
                 else:
-                    st.session_state.stone = next_turn(stone)
+                    stone = st.session_state.stone
+                    board[r][c] = stone
+                    history.append((r, c))
+                    st.session_state.msg = ''
+
+                    if is_win(board, r, c):
+                        st.session_state.result = stone
+                        st.session_state.wins[stone] += 1
+                    elif is_full(board):
+                        st.session_state.result = '무승부'
+                    else:
+                        st.session_state.stone = next_turn(stone)
                 st.rerun()
 
     if st.session_state.result == '무승부':
