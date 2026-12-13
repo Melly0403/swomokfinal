@@ -1,5 +1,7 @@
+import time
 import streamlit as st
 from omok_utils import *
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title='오목', layout='wide')
 
@@ -15,15 +17,12 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 MARK = {BLACK: '●', WHITE: '○', EMPTY: '\u3000'}
+LIMIT_SEC = 30
 
 
-def new_game(first):
-    st.session_state.board = make_board()
-    st.session_state.stone = first
-    st.session_state.result = ''
-    st.session_state.msg = ''
-    st.session_state.history = []
-    st.session_state.page = 'play'
+def reset_turn_timer():
+    st.session_state.turn_start = time.time()
+
 
 def is_forbidden(board, stone, r, c):
     if stone != BLACK or not can_place(board, r, c):
@@ -34,6 +33,16 @@ def is_forbidden(board, stone, r, c):
     return forbidden
 
 
+def new_game(first):
+    st.session_state.board = make_board()
+    st.session_state.stone = first
+    st.session_state.result = ''
+    st.session_state.msg = ''
+    st.session_state.history = []
+    reset_turn_timer()
+    st.session_state.page = 'play'
+
+
 def go_start():
     st.session_state.page = 'start'
 
@@ -42,15 +51,18 @@ def go_home():
     st.session_state.wins = {BLACK: 0, WHITE: 0}
     st.session_state.page = 'start'
 
+
 def undo():
     if st.session_state.history:
-        r,c = st.session_state.history.pop()
+        r, c = st.session_state.history.pop()
         stone = st.session_state.board[r][c]
         st.session_state.board[r][c] = EMPTY
         if stone in (BLACK, WHITE):
             st.session_state.stone = stone
         st.session_state.result = ''
         st.session_state.msg = ''
+        reset_turn_timer()
+
 
 if 'page' not in st.session_state:
     go_home()
@@ -68,8 +80,38 @@ else:
     history = st.session_state.history
     last = history[-1] if history else None
 
+    elapsed = int(time.time() - st.session_state.turn_start)
+    rem = max(0, LIMIT_SEC - elapsed)
+    turn_id = f"{st.session_state.stone}_{len(history)}_{int(st.session_state.turn_start * 1000)}"
+
     if not done:
         st.write(f'**{MARK[st.session_state.stone]} {st.session_state.stone} 차례**입니다.')
+        components.html(
+            f"""
+            <div style="font-family: sans-serif; font-size: 16px; font-weight: 600; color: {'#d93829' if rem <= 5 else '#1f2937'};">
+                남은 시간: <span id="sec_{turn_id}">{rem}</span>초
+            </div>
+            <script>
+                (function() {{
+                    let left = {rem};
+                    const el = document.getElementById("sec_{turn_id}");
+                    const timer = setInterval(() => {{
+                        left = Math.max(0, left - 1);
+                        if (el) el.textContent = left;
+                        if (left <= 0) clearInterval(timer);
+                    }}, 1000);
+                }})();
+            </script>
+            """,
+            height=36,
+        )
+        if rem == 0:
+            st.error('제한 시간이 초과되었습니다! 차례를 넘기거나 새 게임을 시작하세요.')
+            if st.button('시간 초과로 차례 넘기기'):
+                st.session_state.stone = next_turn(st.session_state.stone)
+                st.session_state.msg = ''
+                reset_turn_timer()
+                st.rerun()
 
     if last:
         lr, lc = last
@@ -90,7 +132,7 @@ else:
                 type='primary' if is_last else 'secondary',
                 use_container_width=True,
             )
-            if clicked and not done and board[r][c] == EMPTY:
+            if clicked and not done and rem > 0 and board[r][c] == EMPTY:
                 if banned:
                     st.session_state.msg = '흑은 3-3 금지 자리(X)입니다. 다른 곳에 두세요.'
                 else:
@@ -106,6 +148,7 @@ else:
                         st.session_state.result = '무승부'
                     else:
                         st.session_state.stone = next_turn(stone)
+                        reset_turn_timer()
                 st.rerun()
 
     if st.session_state.result == '무승부':
@@ -124,7 +167,8 @@ st.markdown("""
 **게임 규칙**
 - 15×15 판에 흑과 백이 번갈아 한 개씩 돌을 놓는다.
 - 가로·세로·대각선으로 5개를 먼저 이으면 승리한다.
-- **흑만 3-3 금지** : 흑이 한 번에 열린 3을 두 줄 만드는 자리에는 둘 수 없고, 백은 제한이 없다.
+- **흑만 3-3 금지** : 흑 차례에는 3-3 금지 자리에 `X`가 표시되며 둘 수 없고, 백은 제한이 없다.
+- **한 수당 제한 시간(30초)** : 시간이 다 되면 착수할 수 없으며 차례를 넘겨야 한다.
 - **[무르기]** : 직전 한 수를 되돌리고 해당 차례로 돌아간다.
 - **[새 게임]** : 전적은 그대로, 먼저 둘 돌을 다시 고른다.
 - **[처음으로 돌아가기]** : 전적을 0승부터 다시 시작한다.
