@@ -83,7 +83,15 @@ else:
     elapsed = int(time.time() - st.session_state.turn_start)
     rem = max(0, LIMIT_SEC - elapsed)
     turn_id = f"{st.session_state.stone}_{len(history)}_{int(st.session_state.turn_start * 1000)}"
-
+    with st.expander(f'착수 기록 (총 {len(history)}수)', expanded=False):
+        if not history:
+            st.caption('아직 착수한 기록이 없습니다.')
+        else:
+            for idx, (hr, hc) in enumerate(history, start=1):
+                h_stone = board[hr][hc]
+                mark = MARK.get(h_stone, h_stone)
+                st.write(f'{idx}수 · {mark} ({hr}, {hc})')
+                
     if not done:
         st.write(f'**{MARK[st.session_state.stone]} {st.session_state.stone} 차례**입니다.')
         components.html(
