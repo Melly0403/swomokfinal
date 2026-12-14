@@ -1,7 +1,7 @@
 import time
 import streamlit as st
-from omok_utils import *
 import streamlit.components.v1 as components
+from omok_utils import *
 
 st.set_page_config(page_title='오목', layout='wide')
 
@@ -18,14 +18,16 @@ st.markdown("""
 
 MARK = {BLACK: '●', WHITE: '○', EMPTY: '\u3000'}
 LIMIT_SEC = 30
+MODE_STANDARD = '표준 (흑 3-3 금지)'
+MODE_FREE = '자유오목 (3-3 없음)'
 
 
 def reset_turn_timer():
     st.session_state.turn_start = time.time()
 
 
-def is_forbidden(board, stone, r, c):
-    if stone != BLACK or not can_place(board, r, c):
+def is_forbidden(board, stone, r, c, mode):
+    if mode != MODE_STANDARD or stone != BLACK or not can_place(board, r, c):
         return False
     board[r][c] = BLACK
     forbidden = is_double_three(board, r, c)
@@ -33,9 +35,10 @@ def is_forbidden(board, stone, r, c):
     return forbidden
 
 
-def new_game(first):
+def new_game(first, mode):
     st.session_state.board = make_board()
     st.session_state.stone = first
+    st.session_state.mode = mode
     st.session_state.result = ''
     st.session_state.msg = ''
     st.session_state.history = []
@@ -49,6 +52,7 @@ def go_start():
 
 def go_home():
     st.session_state.wins = {BLACK: 0, WHITE: 0}
+    st.session_state.mode = MODE_STANDARD
     st.session_state.page = 'start'
 
 
@@ -71,18 +75,23 @@ st.title('● 오목 ○')
 
 if st.session_state.page == 'start':
     first = st.radio('먼저 둘 돌을 고르세요', [BLACK, WHITE], horizontal=True)
+    mode = st.radio('게임 모드를 고르세요', [MODE_STANDARD, MODE_FREE], horizontal=True)
     if st.button('게임 시작', type='primary'):
-        new_game(first)
+        new_game(first, mode)
         st.rerun()
 else:
     board = st.session_state.board
     done = st.session_state.result != ''
     history = st.session_state.history
     last = history[-1] if history else None
+    mode = st.session_state.get('mode', MODE_STANDARD)
+
+    st.caption(f'현재 모드 : {mode}')
 
     elapsed = int(time.time() - st.session_state.turn_start)
     rem = max(0, LIMIT_SEC - elapsed)
     turn_id = f"{st.session_state.stone}_{len(history)}_{int(st.session_state.turn_start * 1000)}"
+
     with st.expander(f'착수 기록 (총 {len(history)}수)', expanded=False):
         if not history:
             st.caption('아직 착수한 기록이 없습니다.')
@@ -91,7 +100,7 @@ else:
                 h_stone = board[hr][hc]
                 mark = MARK.get(h_stone, h_stone)
                 st.write(f'{idx}수 · {mark} ({hr}, {hc})')
-                
+
     if not done:
         st.write(f'**{MARK[st.session_state.stone]} {st.session_state.stone} 차례**입니다.')
         components.html(
@@ -132,7 +141,7 @@ else:
         cols = st.columns(SIZE, gap='small')
         for c in range(SIZE):
             is_last = (r, c) == last
-            banned = (not done) and board[r][c] == EMPTY and is_forbidden(board, st.session_state.stone, r, c)
+            banned = (not done) and board[r][c] == EMPTY and is_forbidden(board, st.session_state.stone, r, c, mode)
             label = 'X' if banned else MARK[board[r][c]]
             clicked = cols[c].button(
                 label,
@@ -142,7 +151,7 @@ else:
             )
             if clicked and not done and rem > 0 and board[r][c] == EMPTY:
                 if banned:
-                    st.session_state.msg = '흑은 3-3 금지 자리(X)입니다. 다른 곳에 두세요.'
+                    st.session_state.msg = '표준 모드에서는 흑 3-3 금지 자리(X)입니다. 다른 곳에 두세요.'
                 else:
                     stone = st.session_state.stone
                     board[r][c] = stone
@@ -175,9 +184,10 @@ st.markdown("""
 **게임 규칙**
 - 15×15 판에 흑과 백이 번갈아 한 개씩 돌을 놓는다.
 - 가로·세로·대각선으로 5개를 먼저 이으면 승리한다.
-- **흑만 3-3 금지** : 흑 차례에는 3-3 금지 자리에 `X`가 표시되며 둘 수 없고, 백은 제한이 없다.
+- **모드 선택** : 시작 화면에서 **표준 (흑 3-3 금지)** 또는 **자유오목 (3-3 없음)**을 고른다.
+- **표준 3-3 규칙** : 흑 차례에는 3-3 금지 자리에 `X`가 표시되며 둘 수 없고, 백은 제한이 없다. (자유오목은 흑·백 모두 3-3 제한 없음)
 - **한 수당 제한 시간(30초)** : 시간이 다 되면 착수할 수 없으며 차례를 넘겨야 한다.
 - **[무르기]** : 직전 한 수를 되돌리고 해당 차례로 돌아간다.
-- **[새 게임]** : 전적은 그대로, 먼저 둘 돌을 다시 고른다.
+- **[새 게임]** : 전적은 그대로, 먼저 둘 돌과 모드를 다시 고른다.
 - **[처음으로 돌아가기]** : 전적을 0승부터 다시 시작한다.
 """)
